@@ -57,3 +57,8 @@ font-family = JetBrainsMono Nerd Font
 font-size = 10
 font-thicken = true
 bell-features = system,attention
+
+# Local override written by the `solid` fish function. It must be included
+# *after* the theme file above so its opacity/blur win over the theme's.
+# Optional (?) because it only exists while solid mode is on.
+config-file = ?solid.conf

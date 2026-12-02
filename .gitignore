@@ -13,3 +13,6 @@ fish/.config/fish/fish_history
 
 # Python bytecode caches
 __pycache__/
+
+# Ghostty solid-mode toggle state (written by the `solid` fish function)
+ghostty/.config/ghostty/solid.conf
