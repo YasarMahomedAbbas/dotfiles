@@ -169,16 +169,16 @@ Colours come from `~/.config/theme/sesh-colors.sh`, which gained `SESH_FG0_COLOR
 - `ticket-context <dir|session>` resolves where a pipeline worktree stands (branch,
   `pipeline`, slug, issue, title, `problem`, stage from the stage log, the six
   `stage_labels`, checklist and checkpoint progress). It is what `board` enriches `ticket`
-  from. Two stage tables:
+  from. Three stage tables:
 
-  | stage_index | travel-smart (`frontend`) | personal-assistant (`pa`) |
-  |---|---|---|
-  | 1 | Start · `start-ticket`: no ticket folder/checklist | Refine · `refine-issue`: the issue has no `## Checkpoints` |
-  | 2 | Implement · `implement-plan`: NOTES has no `## Implementation` | Implement · `implement-plan`: a checkpoint unticked, or no `## Implementation` |
-  | 3 | Review · `review` | Review · `self-review` |
-  | 4 | Docs · `doc-drift` | Docs · `doc-drift` |
-  | 5 | Verify · `human-verification` | Verify · `self-verify` (`## Self verification`) |
-  | 6 | PR · `raise-pr` | PR · `raise-pr` |
+  | stage_index | travel-smart (`frontend`) | personal-assistant (`pa`) | prepahead (`prepahead`) |
+  |---|---|---|---|
+  | 1 | Start · `start-ticket`: no ticket folder/checklist | Refine · `refine-issue`: the issue has no `## Checkpoints` | Start · `start-ticket`: no ticket folder or `PLAN_<slug>.md` |
+  | 2 | Implement · `implement-plan`: NOTES has no `## Implementation` | Implement · `implement-plan`: a checkpoint unticked, or no `## Implementation` | Implement · `implement-plan` |
+  | 3 | Review · `review` | Review · `self-review` | Review · `review-implementation` |
+  | 4 | Docs · `doc-drift` | Docs · `doc-drift` | Docs · `doc-drift` |
+  | 5 | Verify · `human-verification` | Verify · `self-verify` (`## Self verification`) | Verify · `self-verification` |
+  | 6 | PR · `raise-pr` | PR · `raise-pr` | PR · `raise-pr`, and `merge-release` after it |
 
   travel-smart reads `Docs/Frontend/tasks/<slug>/` (`<type>/frontend/<slug>` branches);
   personal-assistant reads `docs/tasks/<n>-<slug>/NOTES.md` in a `pa-<n>` worktree or on an
@@ -187,6 +187,11 @@ Colours come from `~/.config/theme/sesh-colors.sh`, which gained `SESH_FG0_COLOR
   `~/.cache/ticket-context/` and refreshed in the background. For travel-smart, `problem`
   is the checklist's `Problem:` line, else the `Issue:` line's title, else `title`; a
   checkpoint counts as done once every task under its `## Checkpoint` heading is ticked.
+  prepahead (a tree whose origin is the `prepahead` repo) reads
+  `docs/tasks/<n>-<slug>/` on a `<type>/<n>-<slug>` branch, or takes the issue from a
+  `prepahead-<n>` worktree's name before the branch exists: `PLAN_<slug>.md` in
+  travel-smart's checkpoint format, `NOTES_<slug>.md` as the stage log, and
+  `TICKET_<slug>.md`'s heading as `title` and `problem`.
 - `pipeline-status <running|blocked|done> <label>` stamps `@pipeline_state` /
   `@pipeline_label`. It no longer renames windows; `board` uses the label as the stage
   when `ticket-context` has none.

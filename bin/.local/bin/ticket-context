@@ -21,6 +21,9 @@
 #   pipeline=pa        personal-assistant's pipeline (`pa-<n>` worktree, branch
 #                      `<n>-<slug>`, stage log docs/tasks/<n>-<slug>/NOTES.md, the
 #                      plan's `## Checkpoints` in the GitHub issue)
+#   pipeline=prepahead prepahead's pipeline (`prepahead-<n>` worktree, branch
+#                      `<type>/<n>-<slug>`, ticket folder docs/tasks/<n>-<slug>/ with
+#                      PLAN_ and NOTES_<slug>.md)
 #
 # `stage` is the stage's skill name; `stage_labels` the six short labels the
 # displays draw (comma-separated, `stage_index` counts from 1 into them).
@@ -71,6 +74,58 @@ tree_state() {
 # when the pipeline doesn't keep tasks per checkpoint). board splits it back.
 cp_list() {
     awk -F '\t' 'BEGIN { ORS = "" } { printf "%s%s\037%s\037%s\037%s", (NR > 1 ? "\036" : ""), $2, $3, $4, $5 }'
+}
+
+# --- Checklist progress (travel-smart's checklist, prepahead's plan) ------------
+# Two formats are in the wild: the current pipeline writes tasks as `### [x] 1.1 — …`
+# headings, older checklists as plain `- [x]` bullets. Prefer the heading form when
+# present: the bullet form is also used for non-task notes (gap lists, findings),
+# so counting it on a heading-style checklist would inflate the total.
+checklist_progress() {
+[ -n "$checklist" ] || return 0
+    done_n="$(grep -cE '^### \[[xX]\]' "$checklist" 2>/dev/null)"
+    open_n="$(grep -cE '^### \[ \]' "$checklist" 2>/dev/null)"
+    if [ "$((done_n + open_n))" -eq 0 ]; then
+        done_n="$(grep -cE '^[[:space:]]*- \[[xX]\]' "$checklist" 2>/dev/null)"
+        open_n="$(grep -cE '^[[:space:]]*- \[ \]' "$checklist" 2>/dev/null)"
+    fi
+    emit tasks_done "$done_n"
+    emit tasks_total "$((done_n + open_n))"
+
+    # The active checkpoint is the one holding the first still-unchecked task; with
+    # none unchecked, the last checkpoint in the file.
+    # Only boxes inside a checkpoint count: the brief and acceptance sections above
+    # the first checkpoint carry `- [ ]` lists of their own.
+    cp="$(awk '
+        /^## Checkpoint/ { in_cp = 1; last = $0; next }
+        /^## /           { in_cp = 0; next }
+        in_cp && /^(### \[ \]|[[:space:]]*- \[ \])/ { print last; found = 1; exit }
+        END { if (!found) print last }' "$checklist" 2>/dev/null)"
+    # Drop the `· commit: \`…\`` tail — it is instruction, not status.
+    emit checkpoint "$(printf '%s' "$cp" | sed -E 's/^#+[[:space:]]*//; s/[[:space:]]*·[[:space:]]*commit:.*$//')"
+
+    # Checkpoints: a `## Checkpoint` section is done once no task in it is open. One
+    # `cp` record per checkpoint (done, its tasks ticked / in all, its name), then the
+    # totals. Tasks are counted in the same form as tasks_done above.
+    heads=0; grep -qE '^### \[[ xX]\]' "$checklist" && heads=1
+    cp_recs="$(awk -v heads="$heads" '
+        function flush() { if (in_cp) { d += !open; printf "cp\t%d\t%d\t%d\t%s\n", !open, td, tt, name } }
+        /^## Checkpoint/ {
+            flush(); in_cp = 1; n++; open = 0; td = 0; tt = 0
+            name = $0; sub(/^## Checkpoint[[:space:]]*/, "", name); sub(/[[:space:]]*·[[:space:]]*commit:.*$/, "", name)
+            next }
+        /^## / { flush(); in_cp = 0; next }
+        in_cp && heads && /^### \[[xX]\]/ { td++; tt++; next }
+        in_cp && heads && /^### \[ \]/    { tt++; open = 1; next }
+        in_cp && !heads && /^[[:space:]]*- \[[xX]\]/ { td++; tt++; next }
+        in_cp && !heads && /^[[:space:]]*- \[ \]/    { tt++; open = 1; next }
+        END { flush(); print "sum\t" d + 0 "\t" n + 0 }' "$checklist")"
+    read -r _ cps_done cps_total <<< "$(printf '%s\n' "$cp_recs" | grep '^sum')"
+    if [ "${cps_total:-0}" -gt 0 ]; then
+        emit checkpoints_done "$cps_done"
+        emit checkpoints_total "$cps_total"
+        emit checkpoint_list "$(printf '%s\n' "$cp_recs" | grep '^cp' | cp_list)"
+    fi
 }
 
 # --- personal-assistant: pa-<n> ------------------------------------------------
@@ -187,6 +242,64 @@ if [ -n "$pa_issue" ]; then
     exit 0
 fi
 
+# --- prepahead: prepahead-<n> ----------------------------------------------------
+# prepahead's pipeline skill, "Detect the next stage": branch `<type>/<n>-<words>`, its
+# ticket folder docs/tasks/<n>-<words>/ with TICKET_, PLAN_ and NOTES_<slug>.md; the
+# plan's `## Checkpoint` / `### [x]` lists are travel-smart's checklist format. Before
+# start-ticket the worktree `prepahead-<n>` is detached at origin/main, so its name is
+# the only thing carrying the issue. A tree is prepahead's by its origin's repo name.
+pp_repo="$(git -C "$dir" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*/##')"
+if [ "$pp_repo" = "prepahead" ]; then
+    pp_issue="" slug=""
+    if [[ "$branch" =~ ^[a-z]+/(([0-9]+)-.+)$ ]]; then
+        slug="${BASH_REMATCH[1]}"; pp_issue="${BASH_REMATCH[2]}"
+    elif [[ "$(basename "$root")" =~ ^prepahead-([0-9]+)$ ]]; then
+        pp_issue="${BASH_REMATCH[1]}"
+    fi
+    if [ -n "$pp_issue" ]; then
+        emit pipeline prepahead
+        emit slug "$slug"
+        folder="" checklist="" notes="" ticket=""
+        if [ -n "$slug" ] && [ -d "$root/docs/tasks/$slug" ]; then
+            folder="$root/docs/tasks/$slug"
+            [ -f "$folder/PLAN_$slug.md" ] && checklist="$folder/PLAN_$slug.md"
+            [ -f "$folder/NOTES_$slug.md" ] && notes="$folder/NOTES_$slug.md"
+            [ -f "$folder/TICKET_$slug.md" ] && ticket="$folder/TICKET_$slug.md"
+        fi
+        emit folder "$folder"
+        emit issue "$pp_issue"
+        # `# Ticket Brief — <title>`: the issue's title, which names the problem.
+        title=""
+        [ -n "$ticket" ] && title="$(head -1 "$ticket" | sed -E 's/^#+[[:space:]]*//; s/^Ticket Brief[[:space:]]*[—-][[:space:]]*//')"
+        emit title "$title"
+        emit problem "$title"
+
+        has() { [ -n "$notes" ] && grep -qE "^## $1" "$notes" 2>/dev/null; }
+        # raise-pr and merge-release share the last segment: telling them apart needs the
+        # PR from GitHub, and the strip is six stages like the other pipelines.
+        if [ -z "$slug" ] || [ -z "$checklist" ]; then
+            stage="start-ticket";          stage_index=1
+        elif ! has 'Implementation'; then
+            stage="implement-plan";        stage_index=2
+        elif ! has 'Review'; then
+            stage="review-implementation"; stage_index=3
+        elif ! has 'Doc drift'; then
+            stage="doc-drift";             stage_index=4
+        elif ! has 'Self verification'; then
+            stage="self-verification";     stage_index=5
+        else
+            stage="raise-pr";              stage_index=6
+        fi
+        emit stage "$stage"
+        emit stage_index "$stage_index"
+        emit stage_total 6
+        emit stage_labels "Start,Implement,Review,Docs,Verify,PR"
+        checklist_progress
+        tree_state origin/main
+        exit 0
+    fi
+fi
+
 # --- travel-smart: the frontend pipeline -----------------------------------------
 
 # Branch format is `<type>/frontend/<slug>`; the slug is what names the ticket
@@ -285,56 +398,7 @@ emit stage_index "$stage_index"
 emit stage_total 6
 emit stage_labels "Start,Implement,Review,Docs,Verify,PR"
 
-# --- Checklist progress ---------------------------------------------------------
-# Two formats are in the wild: the current pipeline writes tasks as `### [x] 1.1 — …`
-# headings, older checklists as plain `- [x]` bullets. Prefer the heading form when
-# present: the bullet form is also used for non-task notes (gap lists, findings),
-# so counting it on a heading-style checklist would inflate the total.
-if [ -n "$checklist" ]; then
-    done_n="$(grep -cE '^### \[[xX]\]' "$checklist" 2>/dev/null)"
-    open_n="$(grep -cE '^### \[ \]' "$checklist" 2>/dev/null)"
-    if [ "$((done_n + open_n))" -eq 0 ]; then
-        done_n="$(grep -cE '^[[:space:]]*- \[[xX]\]' "$checklist" 2>/dev/null)"
-        open_n="$(grep -cE '^[[:space:]]*- \[ \]' "$checklist" 2>/dev/null)"
-    fi
-    emit tasks_done "$done_n"
-    emit tasks_total "$((done_n + open_n))"
-
-    # The active checkpoint is the one holding the first still-unchecked task; with
-    # none unchecked, the last checkpoint in the file.
-    # Only boxes inside a checkpoint count: the brief and acceptance sections above
-    # the first checkpoint carry `- [ ]` lists of their own.
-    cp="$(awk '
-        /^## Checkpoint/ { in_cp = 1; last = $0; next }
-        /^## /           { in_cp = 0; next }
-        in_cp && /^(### \[ \]|[[:space:]]*- \[ \])/ { print last; found = 1; exit }
-        END { if (!found) print last }' "$checklist" 2>/dev/null)"
-    # Drop the `· commit: \`…\`` tail — it is instruction, not status.
-    emit checkpoint "$(printf '%s' "$cp" | sed -E 's/^#+[[:space:]]*//; s/[[:space:]]*·[[:space:]]*commit:.*$//')"
-
-    # Checkpoints: a `## Checkpoint` section is done once no task in it is open. One
-    # `cp` record per checkpoint (done, its tasks ticked / in all, its name), then the
-    # totals. Tasks are counted in the same form as tasks_done above.
-    heads=0; grep -qE '^### \[[ xX]\]' "$checklist" && heads=1
-    cp_recs="$(awk -v heads="$heads" '
-        function flush() { if (in_cp) { d += !open; printf "cp\t%d\t%d\t%d\t%s\n", !open, td, tt, name } }
-        /^## Checkpoint/ {
-            flush(); in_cp = 1; n++; open = 0; td = 0; tt = 0
-            name = $0; sub(/^## Checkpoint[[:space:]]*/, "", name); sub(/[[:space:]]*·[[:space:]]*commit:.*$/, "", name)
-            next }
-        /^## / { flush(); in_cp = 0; next }
-        in_cp && heads && /^### \[[xX]\]/ { td++; tt++; next }
-        in_cp && heads && /^### \[ \]/    { tt++; open = 1; next }
-        in_cp && !heads && /^[[:space:]]*- \[[xX]\]/ { td++; tt++; next }
-        in_cp && !heads && /^[[:space:]]*- \[ \]/    { tt++; open = 1; next }
-        END { flush(); print "sum\t" d + 0 "\t" n + 0 }' "$checklist")"
-    read -r _ cps_done cps_total <<< "$(printf '%s\n' "$cp_recs" | grep '^sum')"
-    if [ "${cps_total:-0}" -gt 0 ]; then
-        emit checkpoints_done "$cps_done"
-        emit checkpoints_total "$cps_total"
-        emit checkpoint_list "$(printf '%s\n' "$cp_recs" | grep '^cp' | cp_list)"
-    fi
-fi
+checklist_progress
 
 tree_state origin/develop
 
