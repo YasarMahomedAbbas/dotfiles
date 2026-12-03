@@ -10,7 +10,16 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, theme, notify, nextCommand, home, run } from "herdr";
+import { exec, theme, notify, nextCommand, home, run, shared, setShared } from "herdr";
+
+// A C-f key just sent the keyboard elsewhere (tmux-prefix's LEAVES): skip the focus herdr
+// hands back as that popup closes, once.
+function released() {
+  const at = shared("panel.release");
+  if (typeof at !== "number" || Date.now() - at > 1500) return false;
+  setShared("panel.release", null);
+  return true;
+}
 
 const ROW_H = 26;
 const HEAD_H = 30;
@@ -50,7 +59,7 @@ export default class Todos extends View {
       this.showDone = localStorage.getItem("showDone") === "1";
       for (const [name] of VIEWS) { const c = localStorage.getItem("view:" + name); if (c) this.data[name] = JSON.parse(c); }
     } catch (_) {}
-    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus") { this.handle.focus(); cx.notify(); } } });
+    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus" && !released()) { this.handle.focus(); cx.notify(); } } });
     this.available = null; // unknown until the check below
     cx.spawn(async (cx) => {
       const r = await exec("sh", ["-c", 'test -f "$1" && test -x "$2"', "sh",

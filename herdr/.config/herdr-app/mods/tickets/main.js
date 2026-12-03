@@ -16,7 +16,16 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { props, exec, spaces, panes, focused, terminals, theme, notify, nextCommand, home, readTextFile, run } from "herdr";
+import { props, exec, spaces, panes, focused, terminals, theme, notify, nextCommand, home, readTextFile, run, shared, setShared } from "herdr";
+
+// A C-f key just sent the keyboard elsewhere (tmux-prefix's LEAVES): skip the focus herdr
+// hands back as that popup closes, once.
+function released() {
+  const at = shared("panel.release");
+  if (typeof at !== "number" || Date.now() - at > 1500) return false;
+  setShared("panel.release", null);
+  return true;
+}
 
 const ROW_H = 26;
 const LIVE = { working: ["working", "ansi3"], blocked: ["needs you", "ansi1"], done: ["done", "ansi2"], idle: ["idle", "dim"] };
@@ -70,7 +79,7 @@ export default class Tickets extends View {
       const cached = localStorage.getItem(this.cacheKey);
       if (cached) this.adopt(JSON.parse(cached));
     } catch (_) {}
-    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus") { this.handle.focus(); cx.notify(); } } });
+    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus" && !released()) { this.handle.focus(); cx.notify(); } } });
     this.refresh(cx, false);
     // Sidebar copy: follow the focused terminal's folder (checked gently, off the render path).
     if (this.follow) cx.timer.every(800, (cx) => this.followFocus(cx));

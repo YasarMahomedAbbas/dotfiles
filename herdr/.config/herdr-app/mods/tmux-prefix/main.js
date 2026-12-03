@@ -5,7 +5,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, hc, props, closeOverlay, focused, theme, nextCommand, notify, openOverlay, spaces, panes, layout, shared, home } from "herdr";
+import { run, hc, props, closeOverlay, focused, theme, nextCommand, notify, openOverlay, spaces, panes, layout, shared, setShared, home } from "herdr";
 
 // tmux's `,` / `$`: herdr's own rename dialog (the shipped `prompt` mod), pre-filled.
 function rename(kind, f) {
@@ -36,7 +36,7 @@ function togglePanel(child, title) {
     run("layout.select", { stack: "panel-body", child });
     run("layout.show", { id: "panel" });
     // A focusable view takes the keyboard, so j/k and 1-9 work at once.
-    if (FOCUSABLE.has(child)) run(`${child}.focus`);
+    if (FOCUSABLE.has(child)) { setShared("panel.release", null); run(`${child}.focus`); }
   }
 }
 
@@ -58,6 +58,13 @@ function spaceRoot(f) {
   const s = spaces().find((x) => x.id === f?.space);
   return s?.folder || panes().find((p) => p.tab === s?.tabs[0]?.id && p.cwd)?.cwd || home();
 }
+
+// Keys that take you somewhere else. herdr hands the keyboard back to a panel view (Tickets,
+// Todos, Space) when a popup over it closes, which is this one: after C-f h from the panel
+// it would grab the keyboard straight back. So these leave a marker, and the panel lets
+// that one hand-back go (see "panel.release" in their nextCommand loops). l isn't one:
+// past the rightmost pane it goes into the panel.
+const LEAVES = new Set(["h", "j", "k", "n", "N", "c", "C", "V", "H", "x", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
 
 // Todos only where the assistant is set up (my-tabs checks for pa and its token).
 const todos = () => shared("todos.available") === true;
@@ -116,6 +123,7 @@ export default class TmuxPrefix extends View {
     if (e.keystroke === "ctrl-f") return this.sendPrefix();
     if (e.modifiers?.control || e.modifiers?.alt || e.modifiers?.platform) return this.finish();
     const ch = e.key_char ?? (e.modifiers?.shift ? e.key.toUpperCase() : e.key);
+    if (LEAVES.has(ch)) setShared("panel.release", Date.now());
     this.finish(ch === "d" && !todos() ? undefined : BINDINGS[ch]?.[1]);
   }
 
