@@ -387,7 +387,7 @@ export default class Space extends View {
       .map(([k, label]) => h_flex().gap(5).items_center().child(div().size(7).rounded(4).bg(stateColor(k))).child(`${total[k]} ${label}`));
     return v_flex().id("space").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_mouse_down("left", () => this.handle.focus())
-      .size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_size(12.5).text_color(t.foreground)
+      .size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color((this.handle.is_focused?.() === true) ? t.accent : t.border).text_size(12.5).text_color(t.foreground)
       .child(v_flex().flex_none().px(14).pt(10).pb(8).gap(5).border_b(1).border_color(t.border)
         .child(h_flex().gap(8).items_center()
           .child(this.navButton(t, "to-this", "‹ This space", () => { this.view = "this"; }))
@@ -457,7 +457,7 @@ export default class Space extends View {
 
     return v_flex().id("space").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_mouse_down("left", () => this.handle.focus())
-      .size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_size(12.5).text_color(t.foreground)
+      .size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color((this.handle.is_focused?.() === true) ? t.accent : t.border).text_size(12.5).text_color(t.foreground)
       .child(header)
       .when(Boolean(this.error), (e) => e.child(div().flex_none().px(12).py(4).text_size(11).text_color(t.ansi1).child(`board: ${this.error}`)))
       .child(v_flex().id("cards").flex_1().min_h(0).p(8).gap(8).overflow_y_scrollbar().track_scroll(this.scroll).children(cards))

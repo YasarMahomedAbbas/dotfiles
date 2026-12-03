@@ -291,7 +291,7 @@ export default class Todos extends View {
 
     return v_flex().id("todos").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_mouse_down("left", () => { if (!this.adding) this.handle.focus(); })
-      .size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_size(12.5).text_color(t.foreground)
+      .size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color((this.handle.is_focused?.() === true || this.adding) ? t.accent : t.border).text_size(12.5).text_color(t.foreground)
       .child(header)
       .when(this.adding, (e) => e.child(addBar))
       .when(Boolean(d && this.error), (e) => e.child(div().flex_none().px(12).py(4).text_size(11).text_color(t.ansi1).child(this.error)))
