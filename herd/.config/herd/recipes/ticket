@@ -76,7 +76,7 @@ name="$label${words:+ $words}"
 
 # Description: the first real sentence of the body, else the title.
 problem=$(printf '%s\n' "$body" | sed -e '/^\s*$/d' -e '/^\s*#/d' -e '/^\s*[-*|>]/d' -e '/^\s*<!--/d' | head -n1 |
-  sed -E 's/\*\*|`//g' | sed -E 's/([.!?])\s.*/\1/' | cut -c1-160)
+  sed -E 's/\*\*|`//g' | sed -E 's/([.!?])\s.*/\1/' | cut -c1-160 || true)   # a long body makes head close early: SIGPIPE + pipefail
 desc=${problem:-$title}
 
 # ------------------------------------------------------------ the worktree
