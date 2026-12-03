@@ -16,7 +16,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { props, exec, spaces, panes, focused, terminals, theme, notify, nextCommand, home, readTextFile } from "herdr";
+import { props, exec, spaces, panes, focused, terminals, theme, notify, nextCommand, home, readTextFile, run } from "herdr";
 
 const ROW_H = 26;
 const LIVE = { working: ["working", "ansi3"], blocked: ["needs you", "ansi1"], done: ["done", "ansi2"], idle: ["idle", "dim"] };
@@ -460,6 +460,7 @@ export default class Tickets extends View {
       case "/": this.searching = true; this.input.focus(); break;
       case "f": this.openFilter(true); break;
       case "shift-f": if (!this.filterCount()) return; this.filter = emptyFilter(); this.saveView(); break;
+      case "escape": run("pane.go", { direction: "left" }); break; // back to the terminal
       default: return;
     }
     cx.stop_propagation();
