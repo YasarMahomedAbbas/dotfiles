@@ -23,7 +23,16 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { agents, panes, spaces, terminals, theme, run, exec, hc, layout, nextCommand, checking, notify } from "herdr";
+import { agents, panes, spaces, terminals, theme, run, exec, hc, layout, nextCommand, checking, notify, shared, setShared } from "herdr";
+
+// A C-f key just sent the keyboard elsewhere (tmux-prefix's LEAVES): skip the focus herdr
+// hands back as that popup closes, once.
+function released() {
+  const at = shared("panel.release");
+  if (typeof at !== "number" || Date.now() - at > 1500) return false;
+  setShared("panel.release", null);
+  return true;
+}
 
 const POLL_MS = 3000;
 const RANK = { blocked: 5, working: 4, background: 3, done: 2, idle: 1 };
@@ -76,7 +85,7 @@ export default class Space extends View {
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     if (checking()) return;
-    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus") { this.handle.focus(); cx.notify(); } } });
+    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus" && !released()) { this.handle.focus(); cx.notify(); } } });
     // Checked every second, read every POLL_MS while shown, and at once when it's opened.
     cx.timer.every(1000, (cx) => {
       if (!shown()) { this.wasShown = false; return; }
