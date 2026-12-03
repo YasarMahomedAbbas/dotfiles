@@ -18,11 +18,15 @@ function rename(kind, f) {
     command: { name: `${kind}.rename`, args: { id: item.id } } } });
 }
 
-// A view in the right-hand sidebar (where Files and Changes live): show it, or hide the
-// sidebar when it's already showing.
-function togglePanel(child, title, focus = false) {
-  const find = (n, id) => (!n ? null : n.id === id ? n : (n.children ?? []).map((c) => find(c, id)).find(Boolean) ?? null);
-  const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
+const findNode = (n, id) => (!n ? null : n.id === id ? n : (n.children ?? []).map((c) => findNode(c, id)).find(Boolean) ?? null);
+
+// Views in the right-hand panel that take the keyboard (mod.json "focusable": true).
+const FOCUSABLE = new Set(["tickets", "todos", "space-panel"]);
+
+// A view in the right-hand sidebar (where Files and Changes live): show it and give it the
+// keyboard, or hide the sidebar when it's already showing.
+function togglePanel(child, title) {
+  const root = layout(), panel = findNode(root, "panel"), body = findNode(root, "panel-body");
   if (!panel || !(body?.children ?? []).some((c) => c.id === child)) {
     notify({ title, body: `This layout has no ${child} view; switch to the herd layout`, level: "warning" });
     return;
@@ -32,8 +36,19 @@ function togglePanel(child, title, focus = false) {
     run("layout.select", { stack: "panel-body", child });
     run("layout.show", { id: "panel" });
     // A focusable view takes the keyboard, so j/k and 1-9 work at once.
-    if (focus) run(`${child}.focus`);
+    if (FOCUSABLE.has(child)) run(`${child}.focus`);
   }
+}
+
+// tmux's l, plus one step further: past the rightmost pane, into the right-hand panel
+// (Tickets, Todos, Space) when it's showing one of those, so its keys work from there.
+function goRight() {
+  const before = focused();
+  try { run("pane.go", { direction: "right" }); } catch (_) {}
+  const after = focused();
+  if (after?.pane !== before?.pane || after?.terminal !== before?.terminal) return;
+  const root = layout(), panel = findNode(root, "panel"), body = findNode(root, "panel-body");
+  if (panel && !panel.hidden && FOCUSABLE.has(body?.active)) run(`${body.active}.focus`);
 }
 
 // Where the space was opened (a project's root, or travelsmart's Frontend): new windows start
@@ -48,6 +63,8 @@ function spaceRoot(f) {
 const todos = () => shared("todos.available") === true;
 
 // Every binding here comes from ~/.tmux.conf, except t, d and a (my sidebar views) and C.
+// t, d and a open the view with the keyboard in it; l past the rightmost pane steps into
+// the open panel, and h (or Esc in the panel) comes back.
 const BINDINGS = {
   c: ["new window (space root)", (f) => run("terminal.open", { place: "tab", folder: spaceRoot(f) })],
   C: ["new window (here)", (f) => run("terminal.open", { place: "tab", ...(f?.cwd ? { folder: f.cwd } : {}) })],
@@ -56,13 +73,13 @@ const BINDINGS = {
   h: ["pane left", () => run("pane.go", { direction: "left" })],
   j: ["pane down", () => run("pane.go", { direction: "down" })],
   k: ["pane up", () => run("pane.go", { direction: "up" })],
-  l: ["pane right", () => run("pane.go", { direction: "right" })],
+  l: ["pane right (then the panel)", goRight],
   n: ["next window", () => run("tab.next", {})],
   N: ["previous window", () => run("tab.prev", {})],
   x: ["close pane", () => run("pane.close", {})],
   t: ["tickets panel", () => togglePanel("tickets", "Tickets")],
   d: ["todos panel", () => togglePanel("todos", "Todos")], // only where todos() holds
-  a: ["space panel", () => togglePanel("space-panel", "Space", true)],
+  a: ["space panel", () => togglePanel("space-panel", "Space")],
   s: ["session picker", () => run("mod.open", { name: "sessions" })],
   ",": ["rename window", (f) => rename("tab", f)],
   "$": ["rename session", (f) => rename("space", f)],

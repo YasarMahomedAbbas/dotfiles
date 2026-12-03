@@ -10,7 +10,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, theme, notify, nextCommand, home } from "herdr";
+import { exec, theme, notify, nextCommand, home, run } from "herdr";
 
 const ROW_H = 26;
 const HEAD_H = 30;
@@ -215,6 +215,7 @@ export default class Todos extends View {
       case "1": case "2": case "3": this.setView(Number(e.keystroke) - 1, cx); break;
       case "o": this.openNote(cur); break;
       case "r": this.refresh(cx); break;
+      case "escape": run("pane.go", { direction: "left" }); break; // back to the terminal
       default: return;
     }
     cx.stop_propagation();
