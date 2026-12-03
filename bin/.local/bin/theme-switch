@@ -78,6 +78,11 @@ render pi-theme.json.tmpl       pi-theme.json
 render nvim-colors.lua.tmpl     nvim-colors.lua
 render wt-dev-colors.sh.tmpl    wt-dev-colors.sh
 render ticket-colors.sh.tmpl    ticket-colors.sh
+render btop.theme.tmpl          btop.theme
+
+# btop only looks for themes in its own themes/ dir, so point it at the render.
+mkdir -p "$HOME/.config/btop/themes"
+ln -sfn "$OUT/btop.theme" "$HOME/.config/btop/themes/theme-switch.theme"
 
 echo "$theme" > "$OUT/active"
 echo "→ rendered '$theme' into $OUT"
@@ -92,6 +97,9 @@ if command -v hyprctl >/dev/null && pgrep -x Hyprland >/dev/null 2>&1; then
 fi
 if pgrep -x waybar >/dev/null 2>&1; then
   killall -SIGUSR2 waybar 2>/dev/null && reloaded+=(waybar)
+fi
+if pgrep -x btop >/dev/null 2>&1; then
+  pkill -USR2 -x btop && reloaded+=(btop)   # SIGUSR2 = reload config + theme
 fi
 if command -v tmux >/dev/null && tmux info >/dev/null 2>&1; then
   tmux source-file "$HOME/.tmux.conf" >/dev/null 2>&1 && reloaded+=(tmux)
