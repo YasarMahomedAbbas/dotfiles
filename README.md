@@ -46,6 +46,8 @@ dotfiles/
   mako/       → ~/.config/mako/
   wofi/       → ~/.config/wofi/      (launcher + powermenu styles)
   streamdeck/ → ~/.local/bin/ + ~/.config/systemd/user/  (Stream Deck herdr dashboard; see Stream Deck)
+  steam/      → ~/.local/share/applications/steam.desktop  (launches Steam on the RX 7900 XTX only, iGPU hidden;
+               fixes the SteamVR dashboard showing as scrambled pixels over Steam Link)
 ```
 
 **GNOME-only** (not a stow package — scripts/config applied directly):
@@ -67,7 +69,7 @@ Quick reference — `.stowrc` pins the target to `$HOME`, so `stow <pkg>` works 
 # universal (both machines)
 stow bin claude gh-dash ghostty git fish herd herdr lazygit nvim retro sesh starship tmux
 # Hyprland desktop only
-stow hypr waybar mako wofi streamdeck   # streamdeck also needs a one-time setup (see Stream Deck)
+stow hypr waybar mako wofi streamdeck steam   # streamdeck also needs a one-time setup (see Stream Deck)
 ```
 
 > **Updating later:** after a `git pull` pulls in commits that add *new* files (e.g. from another
