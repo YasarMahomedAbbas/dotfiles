@@ -57,7 +57,7 @@ Every herd is the same handful of settings, each with a default:
 | group | `--group <id>` | label shared by related herds | none (swarm uses it) |
 | runner arguments | `--arg <a>` (repeatable) | extra argv for the runner, after its own and before the task | none |
 | key | `--key <k>` | dedupe key and the `herd.key` label; a live herd with it is reused | the recipe's, else none |
-| keep awake | `--inhibit "<why>"` | runs the agent under `systemd-inhibit` | the recipe's, else none |
+| keep awake | `--inhibit "<why>"` | runs the agent under `systemd-inhibit --what=idle:sleep`; where polkit refuses the sleep lock (no login session, e.g. the login screen) the idle lock alone, else none, saying so in the terminal | the recipe's, else none |
 | no task | `--no-task` | starts the agent idle, with no first message and no `-- "task"` (a session someone talks to later); not with `--report` or `--result` | off: a task is required |
 
 ```
@@ -131,7 +131,12 @@ steps before launch. No recipe = the task goes to the agent unchanged.
 - writes `ticket.md` into the worktree's private git dir, as `ticket-window` does today
 - keeps the machine awake: it returns `inhibit`, so herd runs the agent under
   `systemd-inhibit --what=idle:sleep` until it exits (hypridle's 30-min suspend froze an
-  unattended run for 4 h on 2026-11-08). Any recipe can return `inhibit: "<why>"`.
+  unattended run for 4 h on 2026-11-08). Any recipe can return `inhibit: "<why>"`. Polkit
+  refuses the sleep block to a process with no login session (the PC at its login screen), so
+  herd probes in the terminal right before the agent starts and, refused, keeps only
+  `--what=idle` (hypridle honours it), printing `herd: no sleep lock allowed here (no login
+  session); keeping the idle lock only`; refused that too, it runs the agent with no lock and
+  says so. The agent's exit code is never changed (personal-assistant#467).
 
 Later recipes, as needed: `review` (an hc template as a role). Swarm became commands (below).
 
