@@ -347,11 +347,16 @@ which hands the result back and closes this pane. Do nothing after it."
     full=$(jq -cn --argjson e "$envs" --argjson a "$argv" --argjson x "$opt_args" '$e + $a + $x')
   fi
   # A recipe can ask to keep the machine awake while the agent runs (an unattended pipeline
-  # must not freeze on idle suspend). The inhibitor ends when the agent exits.
+  # must not freeze on idle suspend). The inhibitor ends when the agent exits. Polkit refuses
+  # the sleep block to a process with no login session (the PC at its login screen), so the
+  # wrapper probes in the terminal, right before the agent starts: the sleep lock if allowed,
+  # else the idle lock alone (hypridle honours it), else none. The reason is an argument, never
+  # interpolated, and the script is one line because the backends split argv on newlines.
   local inhibit; inhibit=$(rget inhibit); inhibit="${inhibit:-$opt_inhibit}"
   if [ -n "$inhibit" ] && command -v systemd-inhibit >/dev/null; then
-    full=$(jq -cn --arg w "$inhibit" --argjson f "$full" \
-      '["systemd-inhibit", "--what=idle:sleep", "--who=herd", "--why=\($w)", "--mode=block"] + $f')
+    local keep_awake='p() { systemd-inhibit --what="$1" --who=herd --why=herd-probe --mode=block true >/dev/null 2>&1; }; if p idle:sleep; then w=idle:sleep; elif p idle; then w=idle; echo "herd: no sleep lock allowed here (no login session); keeping the idle lock only" >&2; else echo "herd: no keep-awake lock allowed here; running without one" >&2; exec "${@:2}"; fi; exec systemd-inhibit --what="$w" --who=herd --why="$1" --mode=block "${@:2}"'
+    full=$(jq -cn --arg s "$keep_awake" --arg w "$inhibit" --argjson f "$full" \
+      '["bash", "-c", $s, "herd-inhibit", $w] + $f')
   fi
 
   # Labels every backend records.
