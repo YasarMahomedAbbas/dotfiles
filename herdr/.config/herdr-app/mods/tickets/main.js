@@ -11,8 +11,10 @@
 // `herd --recipe ticket -- "#<n>"` from the board's folder, detached: the recipe can
 // outlast a mod's 30 s exec limit, so its output goes to a log that's watched for the
 // exit code. A ticket with a live herd shows Go ▸ instead (`herd go <key>`).
-// In the sidebar (no props) it follows the focused terminal's folder, which picks the
-// project. As a pane, props { cwd } or { project } pin it.
+// In the sidebar (no props) it follows the active space's folder, which picks the
+// project: a herd tab in the PA space that happens to be working in another repo
+// still shows PA's board. A space with no folder falls back to the focused
+// terminal's folder. As a pane, props { cwd } or { project } pin it.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
@@ -85,12 +87,15 @@ export default class Tickets extends View {
     if (this.follow) cx.timer.every(800, (cx) => this.followFocus(cx));
   }
 
-  // The focused terminal's folder (else the space's), like the Changes panel does.
+  // The active space's folder (else the focused terminal's). The space is the
+  // project you're in; a terminal inside it may be off in another repo (a herd
+  // fixing a tool), and following that would show the wrong board.
   location() {
+    const space = spaces().find((x) => x.active);
+    if (space?.folder) return space.folder;
     const f = focused();
     const pane = f?.pane ? panes().find((x) => x.pane === f.pane) : null;
-    const space = spaces().find((x) => x.active);
-    return pane?.cwd || f?.cwd || space?.folder || null;
+    return pane?.cwd || f?.cwd || null;
   }
 
   // Sidebar copy: when the focused folder changes, show that folder's project.
