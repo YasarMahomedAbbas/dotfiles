@@ -53,6 +53,12 @@ Pick about 5 units (more if the user asked): the highest scores, weighted toward
 corrections, interrupts, denials, repeated permission prompts — over raw error counts, and toward herd ticket runs
 that needed the user when they should have run alone. Skip units whose signals the patterns already explain.
 
+**Never deep-read private units**: family-finance-hub (and its `ffh` worktrees), sessions that ran
+`paperless-search`, and any vault or other session about payslips, bank statements or other personal finances.
+Their transcripts carry financial figures into cloud context and the scratchpad. Report them from the digest
+signals only (counts, error kinds, times, the user's words about friction). `digest.py --read` refuses the
+first two kinds itself; the vault ones are yours to skip.
+
 Give each to a subagent (in parallel, one message). Brief each with: the unit, its digest block, the categories
 in step 4, and this:
 

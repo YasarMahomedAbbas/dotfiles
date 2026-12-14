@@ -9,6 +9,8 @@
 WHEN is an ISO date/time (2026-11-08, 2026-11-08T14:00) or a span back from now (6h, 1d, 7d).
 Logs: ~/.claude/projects/<dir>/<session>.jsonl, subagents in <session>/subagents/*.jsonl.
 Sessions that ran /retro are left out.
+--read refuses private sessions (banking and document-archive work: PRIVATE_* below), so their
+transcripts never reach a cloud model's context; report those units from the digest signals.
 """
 import argparse, json, os, re, sys, glob
 from collections import Counter, defaultdict
@@ -23,6 +25,9 @@ CORRECTION = re.compile(
     r"\b(no[,.!]|nope|don'?t|do not|stop|wrong|instead|actually|i said|i told you|again|"
     r"why did you|why are you|not what i|that'?s not|undo|revert|you forgot|you missed|"
     r"never|should have|shouldn'?t)\b", re.I)
+# Sessions --read refuses: their transcripts hold financial figures and personal documents.
+PRIVATE_PROJECTS = re.compile(r"family-finance-hub|-ffh-")      # ~/.claude/projects/<dir> names
+PRIVATE_SKILLS = ("paperless-search",)                          # a session that ran one of these
 DENIED = ("The user doesn't want to proceed", "Permission for this action was denied",
           "Permission for this command was denied", "was blocked by", "denied by")
 
@@ -323,11 +328,29 @@ def digest(args):
 
 
 # ---------------------------------------------------------------- --read
+def private_reason(path):
+    """Why a session (or one of its subagents) must not be deep-read, or None."""
+    if PRIVATE_PROJECTS.search(os.path.basename(os.path.dirname(path))):
+        return "a private project (banking)"
+    for p in [path] + glob.glob(path[:-6] + "/subagents/*.jsonl"):
+        for line in open(p, errors="replace"):
+            if '"Skill"' not in line and "/paperless" not in line:
+                continue
+            for s in PRIVATE_SKILLS:
+                if f'"skill": "{s}"' in line or f'"skill":"{s}"' in line or f"/{s}" in line:
+                    return f"it ran {s}"
+    return None
+
+
 def read(args):
     hits = glob.glob(f"{LOGS}/*/{args.read}*.jsonl")
     if not hits:
         sys.exit(f"no session {args.read}")
     path = hits[0]
+    why = private_reason(path)
+    if why:
+        sys.exit(f"refusing --read of {args.read}: {why}. Private session; report it from its digest "
+                 "signals only (counts, error kinds, times), never its transcript.")
     budget = [args.max_chars]
 
     def emit(x):
