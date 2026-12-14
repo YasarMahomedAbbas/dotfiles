@@ -235,7 +235,7 @@ local mainMod = "SUPER" -- Sets "Windows" key as main modifier
 
 -- Every bind carries a description, "Group: what it does". `hyprctl binds -j`
 -- reports it and the quickshell keys cheatsheet (SUPER+/) groups its columns by
--- the part before the colon. Groups: Agents, Apps, Shell, Windows, Workspaces,
+-- the part before the colon. Groups: Agents, Assistant, Apps, Shell, Windows, Workspaces,
 -- Notifications, Capture, Media, Session.
 -- Lua binds show up in `hyprctl binds -j` as an opaque id, so each dispatcher is
 -- also kept in the global BINDS by description: the cheatsheet runs one with
@@ -274,6 +274,9 @@ bind(mainMod .. " + SHIFT + G",  "Agents: List + focus",   global("quickshell:wa
 bind(mainMod .. " + slash",      "Agents: Keys cheatsheet", global("quickshell:keys"))
 bind(mainMod .. " + N",          "Agents: Jump to what needs you", exec("board next"))
 bind(mainMod .. " + down",       "Windows: Toggle split",  hl.dsp.layout("togglesplit")) -- dwindle
+
+-- Assistant chat popup (docs/assistant-chat.md): a new conversation each time it opens
+bind(mainMod .. " + I",          "Assistant: Chat",        global("quickshell:chat"))
 
 -- Move focus with mainMod + hjkl (vim-style)
 bind(mainMod .. " + H", "Windows: Focus left",  hl.dsp.focus({ direction = "left" }))

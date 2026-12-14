@@ -38,7 +38,7 @@ Item {
     }
 
     // ── Sources ─────────────────────────────────────────────────────────
-    readonly property var groupOrder: ["Agents", "On the wall", "tmux", "Windows", "Workspaces",
+    readonly property var groupOrder: ["Agents", "On the wall", "tmux", "Assistant", "Windows", "Workspaces",
                                        "Apps", "Shell", "Notifications", "Capture", "Media", "Session"]
 
     function modKeys(mask) {

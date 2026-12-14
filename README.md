@@ -155,6 +155,14 @@ board stack <key>     # what switching the dev stack here would do (--yes to do 
 
 Full reference: **[docs/agent-board.md](docs/agent-board.md)**.
 
+### Assistant chat popup (SUPER+I)
+
+A small Quickshell popup that asks the personal assistant without a browser: the reply
+streams in place, and its cards (Undo, a question's options, a job's Start, a ticket edit's
+Apply) work there. It needs the `pa-chat` helper from the personal-assistant repo.
+
+Full reference: **[docs/assistant-chat.md](docs/assistant-chat.md)**.
+
 ### wt-dev — one live worktree per project (`<prefix>+w`)
 
 Decides which git worktree owns a project's dev stack, and makes that choice visible. Every
