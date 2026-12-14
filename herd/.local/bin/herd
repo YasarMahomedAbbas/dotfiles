@@ -5,6 +5,7 @@
 #   herd ls [--json] [--group g]      live herds (also --project p)
 #   herd stage <stage> [state]        from inside a herd: record where it is
 #   herd report "<message>"           from inside a herd: tell whoever started it
+#   herd send <key|name|id> "<msg>"   steer a running herd: type a message into it
 #   herd go <key|name|id>             bring a herd on screen
 #   herd close <key|name|id>          end a herd (--group g: all of them)
 #   herd temp [--wait] -- "the task"  a throwaway helper in a pane beside you; it hands back a result
@@ -29,7 +30,7 @@ conf() { [ -f "$CONF/config.json" ] && jq -r --arg k "$1" '.[$k] // empty' "$CON
 have jq || die "needs jq (apt install jq / pacman -S jq)"
 
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 
 Options for starting a herd:
@@ -142,26 +143,39 @@ runner_mode() { jq -r --arg r "$1" '.[$r].task // "arg"' "$CONF/runners.json"; }
 # ---------------------------------------------------------------- herds that exist
 
 # Every live herd as JSON lines {id, backend, name, key, desc, stage, state, cwd}.
+# state is what the herd recorded with `herd stage`, corrected by what its terminal shows:
+# "ended" when the agent is gone and only an interactive shell is left, "blocked" when it waits on a
+# person, "idle" when it says running but its agent stopped working. A label alone goes stale.
+SHELLS='^(fish|bash|zsh|sh|dash)$'
 list_herds() {
   if have hc; then
     # `hc ls` leaves labels out; `hc get` has them.
     local t
     for t in $(hc ls --json 2>/dev/null | jq -r '.terminals[]? | select(.state == "live") | .address'); do
       hc get "$t" --json 2>/dev/null || true
-    done | jq -c '
+    done | jq -c --arg shells "$SHELLS" '
       select(.state == "live") | select((.labels // {})["herd.name"]) |
+      ((.status | if type == "object" then .state else . end) // "") as $st |
+      (.labels["herd.state"] // "") as $ls |
+      # A bare interactive shell, not one still running the agent with -c (herdr wraps agents in
+      # `fish -ic "<agent>; exec fish -i"`, so the foreground is fish while the agent runs).
+      ((.foreground // {}) | ((.name // "") | test($shells)) and
+        (any((.argv // [])[1:][]; test("^-[a-z]*c[a-z]*$")) | not)) as $gone |
       { id: .address, backend: "herdr", name: .labels["herd.name"], key: (.labels["herd.key"] // ""),
         desc: (.labels["herd.desc"] // ""), stage: (.labels["herd.stage"] // ""),
-        state: (.labels["herd.state"] // (.status | if type == "object" then .state else . end) // ""),
+        state: (if $gone then "ended" elif $st == "blocked" then "blocked"
+                elif $ls == "running" and ($st == "done" or $st == "idle") then "idle"
+                elif $ls != "" then $ls else $st end),
         status: ((.status | if type == "object" then .state else . end) // ""),
         activity: ((.status | if type == "object" then .msg else null end) // ""),
         group: (.labels["herd.group"] // ""), cwd: (.cwd // ""), labels: (.labels // {}) }' || true
   fi
   if have tmux && tmux list-sessions >/dev/null 2>&1; then
-    tmux list-panes -a -F '#{pane_id}	#{@herd_name}	#{@herd_key}	#{@herd_desc}	#{@herd_stage}	#{@herd_state}	#{@herd_group}	#{pane_current_path}	#{@herd_labels}' 2>/dev/null |
+    tmux list-panes -a -F '#{pane_id}	#{@herd_name}	#{@herd_key}	#{@herd_desc}	#{@herd_stage}	#{@herd_state}	#{@herd_group}	#{pane_current_path}	#{pane_current_command}	#{@herd_labels}' 2>/dev/null |
       awk -F'\t' '$2 != ""' |
-      jq -Rc 'split("\t") | {id: .[0], backend: "tmux", name: .[1], key: .[2], desc: .[3], stage: .[4],
-               state: .[5], status: "", group: .[6], cwd: .[7], labels: ((.[8] | fromjson?) // {})}' || true
+      jq -Rc --arg shells "$SHELLS" 'split("\t") | {id: .[0], backend: "tmux", name: .[1], key: .[2], desc: .[3], stage: .[4],
+               state: (if (.[8] | test($shells)) then "ended" else .[5] end), status: "", group: .[6], cwd: .[7],
+               labels: ((.[9] | fromjson?) // {})}' || true
   fi
 }
 
@@ -247,7 +261,7 @@ start() {
   # A lone word without -- is a mistyped subcommand (herd list, herd stauts), not a task:
   # starting an agent on it opens a stray tab. A real one-word task goes after --.
   if [ -z "${dashdash:-}" ] && [ $# -eq 1 ] && [[ $1 != *[[:space:]]* ]]; then
-    die "unknown command: $1 (commands: ls go close stage report temp swarm wait done; a task goes after --)"
+    die "unknown command: $1 (commands: ls go close stage report send temp swarm wait done; a task goes after --)"
   fi
   local runner="${opt_runner:-$(conf runner)}"; runner="${runner:-claude}"
 
@@ -265,6 +279,10 @@ start() {
   local key; key=$(rget key); key="${key:-$opt_key}"
   if [ -n "$key" ]; then
     local found; found=$(find_herd "$key" || true)
+    if [ -n "$found" ] && [ "$(jq -r '.state' <<<"$found")" = ended ]; then
+      warn "$(jq -r '.name' <<<"$found")'s agent has ended (only a shell is left in $(jq -r '.id' <<<"$found")); starting a new one"
+      found=""
+    fi
     if [ -n "$found" ]; then
       if [ "$opt_focus" = 0 ]; then   # a program that asked not to be shown anything
         warn "already running: $(jq -r '.name' <<<"$found")"
@@ -296,6 +314,7 @@ start() {
   fi
   at=$(expand "${at:-$PWD}")
   [ -d "$at" ] || die "no such folder: $at"
+  at=$(realpath "$at")   # a relative path breaks once the backend starts it from elsewhere
   [ -n "$project" ] || project=$(project_of "$at")
   local name="${opt_name:-$(rget name)}"; name="${name:-$(short_name "$task")}"; name="${name:-herd}"
   local desc="${opt_desc:-$(rget desc)}"; desc="${desc:-$(printf '%s' "$task" | head -n1 | cut -c1-140)}"
@@ -545,14 +564,50 @@ cmd_stage() {   # safe to call anywhere: outside a herd it does nothing
   fi
 }
 
+# Type a message into terminal $1 (a tmux pane %N, else an hc terminal). An hc terminal that is
+# waiting on a person (a question or permission prompt) refuses it: then the message is queued
+# and a detached retry loop delivers it once the terminal frees up (or gives up after 24h), so
+# the sender never loops on a busy recipient.
+deliver() {
+  local to=$1 msg=$2
+  case $to in
+    %*) tmux display-message -p -t "$to" '#{pane_id}' >/dev/null 2>&1 || die "$to is gone"
+        tmux send-keys -t "$to" -l "$msg" && tmux send-keys -t "$to" Enter; return ;;
+  esac
+  alive hc "$to" || die "$to is gone (its terminal ended)"
+  hc send "$to" "$msg" >/dev/null 2>&1 && return 0
+  mkdir -p "$CACHE/queue"
+  local q; q=$(mktemp "$CACHE/queue/$to.XXXXXX")
+  printf '%s' "$msg" > "$q"
+  setsid -f bash -c '
+    to=$0 q=$1 end=$((SECONDS + 86400))
+    while [ $SECONDS -lt $end ] && [ -f "$q" ]; do
+      hc get "$to" --json 2>/dev/null | jq -e ".state == \"live\"" >/dev/null 2>&1 || break
+      hc send "$to" "$(cat "$q")" >/dev/null 2>&1 && { rm -f "$q"; exit 0; }
+      sleep 20
+    done
+    mv "$q" "$q.undelivered" 2>/dev/null' "$to" "$q" >/dev/null 2>&1 </dev/null
+  warn "$to is busy (waiting on a person); message queued, delivered when it frees up ($q)"
+}
+
 cmd_report() {
   local msg="$*" to="${HERD_PARENT:-}"
   [ -n "$msg" ] || die "usage: herd report \"<message>\""
   [ -n "$to" ] || die "nobody to report to (this herd wasn't started with --report)"
   case $to in
-    %*) tmux send-keys -t "$to" -l "[herd ${HERD_NAME:-}] $msg" && tmux send-keys -t "$to" Enter ;;
-    *)  hc send "$to" "$msg" >/dev/null ;;
+    %*) deliver "$to" "[herd ${HERD_NAME:-}] $msg" ;;
+    *)  deliver "$to" "$msg" ;;
   esac
+}
+
+cmd_send() {   # steer a running herd from outside: type a message into it
+  local q=${1:-}; shift || true
+  local msg="$*"
+  [ -n "$q" ] && [ -n "$msg" ] || die "usage: herd send <key|name|id> \"<message>\""
+  local h; h=$(find_herd "$q"); [ -n "$h" ] || die "no herd: $q"
+  [ "$(jq -r '.state' <<<"$h")" = ended ] && die "$(jq -r '.name' <<<"$h")'s agent has ended; nothing to send to"
+  deliver "$(jq -r '.id' <<<"$h")" "$msg"
+  printf '%s\n' "$h"
 }
 
 go() {
@@ -788,6 +843,7 @@ case ${1:-} in
   ls|list) shift; cmd_ls "$@" ;;
   stage) shift; cmd_stage "$@" ;;
   report) shift; cmd_report "$@" ;;
+  send) shift; cmd_send "$@" ;;
   go) shift; go "${1:?usage: herd go <key|name|id>}" ;;
   close) shift; cmd_close "$@" ;;
   temp) shift; cmd_temp "$@" ;;

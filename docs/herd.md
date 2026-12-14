@@ -66,12 +66,23 @@ herd [--place tab|right|down|space|bg] [--at <folder|project>] [--runner claude|
 herd [options] --no-task                     # the agent idle, no first message
 herd ls [--group <id>] [--recipe ticket]     # live herds, JSON with --json
 herd stage <stage> [running|blocked|done]    # from inside a herd: update its labels
+herd send <name|key|id> "<message>"          # steer a running herd: type a message into it
 herd close <name|id>                         # end it and close its tab/pane
 herd go <name|id>                            # bring it on screen
 ```
 
 Re-running `herd` for something already live (same recipe key, e.g. ticket `#2021`) goes to
-the existing herd instead of opening a second one.
+the existing herd instead of opening a second one, unless its agent has ended and only a shell
+is left in the terminal: then it starts a new one.
+
+The state `herd ls` shows is the `herd stage` label corrected by what the terminal shows, since
+a label alone goes stale: `ended` (only an interactive shell left), `blocked` (the agent waits
+on a person), `idle` (the label says running but the agent stopped working).
+
+`herd report` and `herd send` type into the other terminal. If it is waiting on a person (a
+question or permission prompt), hc refuses the text; herd then queues it under
+`~/.cache/herd/queue/` and a detached loop retries every 20 s until it lands (or 24 h pass,
+leaving `<file>.undelivered`), so the sender returns at once instead of looping.
 
 ## Backend: decided per call, not per machine
 
