@@ -1,6 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, exec, home } from "herdr";
+import { cleanAfterReboot } from "./reboot-cleanup.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -24,6 +25,8 @@ export default class Tabs extends View {
         h + "/.config/assistant/token.env", h + "/.claude/skills/assistant/pa"]).catch(() => ({ code: 1 }));
       setShared("todos.available", r.code === 0);
     });
+    // After a reboot, close the panes whose programs were lost (they came back as bare shells).
+    cx.spawn((cx) => cleanAfterReboot(cx));
   }
 
   // The side panel is remembered per space: switching shows that space's choice
