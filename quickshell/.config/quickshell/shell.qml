@@ -63,4 +63,16 @@ ShellRoot {
         description: "Dismiss the agent board toast"
         onPressed: toast.dismiss()
     }
+
+    // ── Assistant chat (docs/assistant-chat.md) ─────────────────────────
+
+    AssistantChat { id: chat }
+
+    // SUPER+I registered in hyprland.lua as:
+    // bind(mainMod .. " + I", "Assistant: Chat", global("quickshell:chat"))
+    GlobalShortcut {
+        name: "chat"
+        description: "Assistant chat popup"
+        onPressed: chat.toggle()
+    }
 }
