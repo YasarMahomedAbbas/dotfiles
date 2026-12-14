@@ -188,6 +188,7 @@ PanelWindow {
     function runAction(args, then) {
         if (actionProc.running) return
         actionProc.reloadAfter = then !== false
+        actionProc.herdMessage = ""
         actionProc.command = [helper].concat(args)
         actionProc.running = true
     }
@@ -213,17 +214,24 @@ PanelWindow {
     Process {
         id: actionProc
         property bool reloadAfter: true
+        property string herdMessage: ""   // the herd message an answer-session is for
         stdout: StdioCollector { onStreamFinished: root.actionResult(text) }
         onExited: function (code) {
             if (code === 127) root.error = "pa-chat isn't on the PATH (see docs/assistant-chat.md)."
+            // a session answer that didn't go: its options can be tapped again
+            if (code !== 0 && herdMessage) {
+                var back = Object.assign({}, root.herdSent); delete back[herdMessage]; root.herdSent = back
+            }
             if (reloadAfter) root.reload()
         }
     }
 
     function answerSession(m, option) {
         var q = m.payload.question
+        if (actionProc.running) return
         var sent = Object.assign({}, herdSent); sent[m.id] = option; herdSent = sent
         runAction(["answer-session", m.payload.session_id, q.id, option])
+        actionProc.herdMessage = m.id
     }
 
     // ── The window ──────────────────────────────────────────────────────
