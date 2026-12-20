@@ -161,7 +161,22 @@ steps before launch. No recipe = the task goes to the agent unchanged.
   16.7k (2026-12-20 retro). Opt out per project in `projects.json`: `"lean": false` keeps
   everything; `"lean": {"mcp": true, "plugins": ["<id>"], "skills": ["<name>"],
   "bundled_skills": true}` keeps those parts (`mcp` keeps MCP servers and connectors). Other
-  runners get no extra arguments.
+  runners get no extra arguments, except Codex:
+- gives a Codex herd a sandbox that fits the job, so it doesn't escalate. Before, Codex's
+  `workspace-write` sandbox had no network and kept every `.git` read-only. So each `gh`, `git
+  commit`/`push`, `herd` and `tools/*.sh` call was escalated, and with `approvals_reviewer =
+  "auto_review"` each escalation started a review session: 27 of 50 Codex sessions on
+  vr-roguelite-shooter (2026-12-20 retro). The recipe now adds, for that run only:
+  `--sandbox workspace-write -c sandbox_workspace_write.network_access=true`, and `--add-dir` for
+  `~/.cache/herd`, the main repo's `.git/objects`, `.git/refs` and `.git/logs`, and the
+  worktree's own gitdir. That's what commit, fetch and push write. `hooks/` and `config` stay
+  read-only, because they run outside the sandbox later. The project's own dirs come from
+  `projects.json` `"codex": {"add_dirs": ["~/.local/share/godot", …]}`, and `"codex": false`
+  keeps Codex's defaults. The first message ends with a line saying these run without
+  `require_escalated`. A throwaway Codex herd ran `herd stage` and `gh issue view` sandboxed, with
+  no review session created. Before, `gh` failed with no network and `herd stage` silently set
+  nothing. In the same sandbox vr-roguelite-shooter's `tools/test.sh` passed 1596/1596. A
+  commit's auto-maintenance can print a harmless `packed-refs.lock: Read-only file system`.
 
 Later recipes, as needed: `review` (an hc template as a role). Swarm became commands (below).
 

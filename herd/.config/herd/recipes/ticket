@@ -11,7 +11,7 @@
 # and prints the settings herd starts the agent with. Contract: print one JSON object
 # {project, at, name, desc, task, key, labels, inhibit, args}; anything on stderr is shown to the person.
 # inhibit: herd keeps the machine from idling/sleeping while the agent runs.
-# args: extra runner arguments, after any --arg (here: claude's lean start, see below).
+# args: extra runner arguments, after any --arg (here: claude's lean start and codex's sandbox, see below).
 
 set -euo pipefail
 CONF="${HERD_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/herd}"
@@ -147,6 +147,31 @@ if [ "$RUNNER" = claude ] && [ "$lean" != false ]; then
     + (if $l.mcp then {} else {disableClaudeAiConnectors: true} end)
     + (if $l.bundled_skills then {} else {disableBundledSkills: true} end)')
   args=$(jq -cn --argjson l "$lean" --arg s "$settings" '(if $l.mcp then [] else ["--strict-mcp-config"] end) + ["--settings", $s]')
+fi
+
+# ------------------------------------------------------------ sandbox that fits the job (codex)
+# Codex's workspace-write sandbox has no network and keeps every .git read-only, so a ticket
+# herd escalated each gh, git commit/push, herd and tools/*.sh call, and with
+# approvals_reviewer = "auto_review" each escalation started a review session (27 of 50 Codex
+# sessions; 2026-12-20 retro). Widen the sandbox for this run only, to just what the job needs:
+# network, herd's state dir, the git dirs a commit/fetch/push writes (objects, refs, logs and
+# this worktree's own gitdir; never hooks or config, which run outside the sandbox later),
+# plus the project's own dirs (projects.json "codex": {"add_dirs": [...]}). "codex": false
+# keeps Codex's defaults.
+codex_cfg=$(jq -c 'if has("codex") then .codex else {} end' <<<"$pj")
+if [ "$RUNNER" = codex ] && [ "$codex_cfg" != false ]; then
+  dirs=("${XDG_CACHE_HOME:-$HOME/.cache}/herd")
+  if gd=$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null) &&
+     cd_=$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && [ "$gd" != "$cd_" ]; then
+    dirs+=("$cd_/objects" "$cd_/refs" "$cd_/logs" "$gd")
+  fi
+  while IFS= read -r d; do [ -n "$d" ] && dirs+=("$(expand "$d")"); done < <(jq -r '.add_dirs // [] | .[]' <<<"$codex_cfg")
+  mkdir -p "${dirs[@]}" 2>/dev/null || true
+  args=$(printf '%s\n' "${dirs[@]}" | jq -Rsc 'split("\n") | map(select(. != "")) |
+    ["--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true"] + (map(["--add-dir", .]) | add // [])')
+  task="$task
+
+Your sandbox already allows what this ticket needs: network (gh, git fetch/push), git commit, herd, and the repo's scripts. Run those normally, without require_escalated; escalate only if a command actually fails for a sandbox reason."
 fi
 
 jq -cn --arg project "$project" --arg at "$at" --arg name "$name" --arg desc "$desc" --arg task "$task" \

@@ -9,6 +9,7 @@
     "setup": "npm ci",
     "source": "github-issue",
     "// lean": "optional. Claude pipelines start without MCP servers, connectors, plugins, personal and bundled skills. false keeps all; or keep parts: {\"mcp\": true, \"plugins\": [\"id@marketplace\"], \"skills\": [\"name\"], \"bundled_skills\": true}",
+    "// codex": "optional. Codex ticket herds get network and the git/herd dirs they write; add the project's own writable dirs, e.g. {\"add_dirs\": [\"~/.local/share/godot\"]}, or false for Codex's defaults",
     "first": {
       "claude": "/fetch-ticket-github-issue #{n}",
       "codex": "Use the fetch-ticket-github-issue skill for issue #{n}"
