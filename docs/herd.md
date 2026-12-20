@@ -148,6 +148,20 @@ steps before launch. No recipe = the task goes to the agent unchanged.
   `--what=idle` (hypridle honours it), printing `herd: no sleep lock allowed here (no login
   session); keeping the idle lock only`; refused that too, it runs the agent with no lock and
   says so. The agent's exit code is never changed (personal-assistant#467).
+- starts a Claude pipeline lean: it returns `args` (any recipe can; herd puts them after the
+  caller's `--arg`s, so the director's `--arg --model --arg sonnet` still applies), here
+  `--strict-mcp-config --settings '{…}'` for that session only. The settings turn off
+  claude.ai connectors (`disableClaudeAiConnectors`), claude.ai plugin sync
+  (`syncClaudeAiPlugins: false`), every installed plugin except `agent-board` (it feeds the
+  status board), every personal skill in `~/.claude/skills` and claude.ai-synced skill
+  (`skillOverrides: off`), and Claude Code's bundled skills (`disableBundledSkills`). The
+  project's own skills and `CLAUDE.md` stay. A pipeline used none of these (0 MCP calls in 545
+  subagents) but paid for their schemas on every request: the first request of a
+  vr-roguelite-shooter session fell from 34.0k to 19.9k tokens, a subagent's from 27.9k to
+  16.7k (2026-12-20 retro). Opt out per project in `projects.json`: `"lean": false` keeps
+  everything; `"lean": {"mcp": true, "plugins": ["<id>"], "skills": ["<name>"],
+  "bundled_skills": true}` keeps those parts (`mcp` keeps MCP servers and connectors). Other
+  runners get no extra arguments.
 
 Later recipes, as needed: `review` (an hc template as a role). Swarm became commands (below).
 

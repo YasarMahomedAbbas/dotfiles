@@ -8,6 +8,7 @@
     "seed": [".env", ".claude/settings.local.json"],
     "setup": "npm ci",
     "source": "github-issue",
+    "// lean": "optional. Claude pipelines start without MCP servers, connectors, plugins, personal and bundled skills. false keeps all; or keep parts: {\"mcp\": true, \"plugins\": [\"id@marketplace\"], \"skills\": [\"name\"], \"bundled_skills\": true}",
     "first": {
       "claude": "/fetch-ticket-github-issue #{n}",
       "codex": "Use the fetch-ticket-github-issue skill for issue #{n}"

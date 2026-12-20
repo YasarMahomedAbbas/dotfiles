@@ -275,6 +275,8 @@ start() {
     jq -e 'type == "object"' >/dev/null <<<"$r_json" || die "recipe $opt_recipe printed no JSON object"
   fi
   rget() { jq -r --arg k "$1" '.[$k] // empty' <<<"$r_json"; }
+  # A recipe's runner arguments go after the caller's --arg ones (e.g. --model sonnet).
+  opt_args=$(jq -c --argjson x "$opt_args" '$x + (.args // [] | map(tostring))' <<<"$r_json")
 
   local key; key=$(rget key); key="${key:-$opt_key}"
   if [ -n "$key" ]; then
